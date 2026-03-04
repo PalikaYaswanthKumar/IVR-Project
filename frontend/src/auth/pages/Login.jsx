@@ -1,166 +1,161 @@
-import React, { useContext, useState } from 'react'
-import { AppContext } from '../../context/AppContext'
-import { useNavigate, useLocation } from 'react-router-dom'
-import { toast } from 'react-toastify'
-import { loginApi, registerApi } from '../../services/auth.service'
+// src/auth/pages/Login.jsx - SINGLE LOGIN FOR ALL
+import { useState, useContext } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { AppContext } from '../../context/AppContext';
 
 const Login = () => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [userType, setUserType] = useState('patient'); // 'patient', 'staff', 'admin'
+  const [loading, setLoading] = useState(false);
+  
+  const { login, staffLogin } = useContext(AppContext);
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  const [mode, setMode] = useState('login')
-  const [form, setForm] = useState({
-    name: '',
-    email: '',
-    password: ''
-  })
-
-  const { backendUrl, token, setToken } = useContext(AppContext)
-  const navigate = useNavigate()
-  const location = useLocation()
-
-  // Get redirect path from URL query or default to home
-  const from = location.state?.from?.pathname || '/'
-
-  const handleChange = (key, value) => {
-    setForm(prev => ({ ...prev, [key]: value }))
-  }
-
-  const submitHandler = async (e) => {
-    e.preventDefault()
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
 
     try {
-      const apiCall =
-        mode === 'signup'
-          ? registerApi(backendUrl, form)
-          : loginApi(backendUrl, {
-              email: form.email,
-              password: form.password
-            })
-
-      const { data } = await apiCall
-
-      if (data.success) {
-        localStorage.setItem('token', data.token)
-        setToken(data.token)
-        toast.success(mode === 'signup' ? 'Account created successfully!' : 'Login successful!')
-        
-        // Redirect after successful login/signup
-        navigate(from, { replace: true })
+      let result;
+      
+      // Choose login function based on userType
+      if (userType === 'patient') {
+        result = await login({ email, password });
       } else {
-        toast.error(data.message)
+        // staff or admin - use staffLogin
+        result = await staffLogin({ email, password });
       }
 
-    } catch (err) {
-      toast.error(err.response?.data?.message || err.message)
+      if (result.success) {
+        const user = result.data.user || result.data.staff;
+        
+        // Redirect based on role
+        setTimeout(() => {
+          if (user.role === 'patient') {
+            navigate('/patient/dashboard');
+          } else if (user.role === 'staff' || user.role === 'admin') {
+            navigate('/staff/dashboard');
+          } else {
+            navigate('/');
+          }
+        }, 500);
+      }
+    } catch (error) {
+      console.error('Login error:', error);
+    } finally {
+      setLoading(false);
     }
-  }
-
-  // Remove the auto-redirect useEffect
-  // useEffect(() => {
-  //   if (token) {
-  //     navigate('/')
-  //   }
-  // }, [token])
+  };
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <form onSubmit={submitHandler} className="w-full max-w-md">
-        <div className="flex flex-col gap-4 p-8 bg-white border rounded-xl shadow-lg">
-
-          <h2 className="text-2xl font-semibold text-center">
-            {mode === 'signup' ? 'Create Account' : 'Login to Your Account'}
-          </h2>
-
-          <p className="text-sm text-gray-500 text-center">
-            {mode === 'signup' 
-              ? 'Sign up to book appointments and manage your health' 
-              : 'Log in to book appointments and view your dashboard'}
-          </p>
-
-          {mode === 'signup' && (
-            <div className="form-group">
-              <label className="block text-sm font-medium mb-1">Full Name</label>
-              <input
-                placeholder="John Doe"
-                value={form.name}
-                onChange={e => handleChange('name', e.target.value)}
-                className="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                required
-              />
-            </div>
-          )}
-
-          <div className="form-group">
-            <label className="block text-sm font-medium mb-1">Email Address</label>
-            <input
-              type="email"
-              placeholder="you@example.com"
-              value={form.email}
-              onChange={e => handleChange('email', e.target.value)}
-              className="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="block text-sm font-medium mb-1">Password</label>
-            <input
-              type="password"
-              placeholder="••••••••"
-              value={form.password}
-              onChange={e => handleChange('password', e.target.value)}
-              className="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required
-              minLength={6}
-            />
-          </div>
-
-          <button 
-            type="submit"
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 px-4 rounded-md transition duration-200"
-          >
-            {mode === 'signup' ? 'Create Account' : 'Login'}
-          </button>
-
-          <div className="text-center mt-4">
-            {mode === 'signup' ? (
-              <p className="text-sm text-gray-600">
-                Already have an account?{' '}
-                <button 
-                  type="button"
-                  onClick={() => setMode('login')} 
-                  className="text-blue-600 hover:text-blue-800 font-medium cursor-pointer"
-                >
-                  Login here
-                </button>
-              </p>
-            ) : (
-              <p className="text-sm text-gray-600">
-                New user?{' '}
-                <button 
-                  type="button"
-                  onClick={() => setMode('signup')} 
-                  className="text-blue-600 hover:text-blue-800 font-medium cursor-pointer"
-                >
-                  Create an account
-                </button>
-              </p>
-            )}
-          </div>
-
-          <div className="text-center mt-2">
-            <button 
+      <div className="w-full max-w-md bg-white p-8 rounded-xl shadow-lg">
+        <h2 className="text-2xl font-bold text-center mb-6">Welcome Back</h2>
+        
+        {/* User Type Selector */}
+        <div className="mb-6">
+          <label className="block text-sm font-medium mb-3">I am a:</label>
+          <div className="flex gap-2">
+            <button
               type="button"
-              onClick={() => navigate('/')} 
-              className="text-sm text-gray-500 hover:text-gray-700"
+              onClick={() => setUserType('patient')}
+              className={`flex-1 py-3 rounded-lg border ${
+                userType === 'patient'
+                  ? 'bg-blue-50 border-blue-500 text-blue-700'
+                  : 'bg-gray-50 border-gray-200 text-gray-700'
+              }`}
             >
-              ← Back to home
+              👤 Patient
+            </button>
+            <button
+              type="button"
+              onClick={() => setUserType('staff')}
+              className={`flex-1 py-3 rounded-lg border ${
+                userType === 'staff'
+                  ? 'bg-blue-50 border-blue-500 text-blue-700'
+                  : 'bg-gray-50 border-gray-200 text-gray-700'
+              }`}
+            >
+              👨‍⚕️ Clinic Staff
             </button>
           </div>
-
         </div>
-      </form>
-    </div>
-  )
-}
 
-export default Login
+        <form onSubmit={handleSubmit}>
+          <div className="mb-4">
+            <label className="block text-sm font-medium mb-2">Email</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="your@email.com"
+              required
+            />
+          </div>
+
+          <div className="mb-6">
+            <label className="block text-sm font-medium mb-2">Password</label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="••••••••"
+              required
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 disabled:bg-blue-400"
+          >
+            {loading ? 'Logging in...' : 'Login'}
+          </button>
+        </form>
+
+        <div className="mt-6 text-center text-sm text-gray-600">
+          <p>
+            {userType === 'patient' ? (
+              <>New patient? <a href="/register" className="text-blue-600">Create account</a></>
+            ) : (
+              <>Clinic staff access only. Contact admin for credentials.</>
+            )}
+          </p>
+        </div>
+
+        {/* Quick Login for Testing */}
+        <div className="mt-8 p-4 bg-gray-50 rounded-lg">
+          <p className="text-sm text-gray-600 mb-2">Quick Test:</p>
+          <div className="space-y-2">
+            <button
+              onClick={() => {
+                setUserType('patient');
+                setEmail('patient@example.com');
+                setPassword('password');
+              }}
+              className="w-full text-left px-3 py-2 text-sm bg-white border rounded"
+            >
+              👤 Patient: patient@example.com
+            </button>
+            <button
+              onClick={() => {
+                setUserType('staff');
+                setEmail('doctor@clinic.com');
+                setPassword('password');
+              }}
+              className="w-full text-left px-3 py-2 text-sm bg-white border rounded"
+            >
+              👨‍⚕️ Doctor: doctor@clinic.com
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default Login;
